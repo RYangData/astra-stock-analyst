@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "stock-analyst": {
+      "command": "uv",
+      "args": ["run", "python", "mcp_server/fundamentals_server.py"]
+    },
+    "fmp": {
+      "type": "http",
+      "url": "https://financialmodelingprep.com/mcp?apikey=${FMP_API_KEY}"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Example launchd job (macOS) for the daily tracked-stock refresh.
+  Copy to ~/Library/LaunchAgents/, replace REPO_DIR with the absolute path of
+  your clone and UV with the output of `which uv`, then:
+    launchctl load ~/Library/LaunchAgents/com.example.stockanalyst.daily.plist
+  For the hourly universe re-score, copy it again with a new Label and
+  ProgramArguments `run python agent/refresh_scores.py --all` and
+  StartCalendarInterval {Minute: 17}.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.example.stockanalyst.daily</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>UV</string>
+    <string>run</string>
+    <string>python</string>
+    <string>harness/daily_update.py</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>REPO_DIR</string>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key><integer>8</integer>
+    <key>Minute</key><integer>57</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>REPO_DIR/data/logs/daily.out</string>
+  <key>StandardErrorPath</key>
+  <string>REPO_DIR/data/logs/daily.err</string>
+</dict>
+</plist>

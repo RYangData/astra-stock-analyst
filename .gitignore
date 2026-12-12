@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+build/
+dist/
+
+# Secrets (keep the example)
+.env*
+!.env.example
+.streamlit/secrets.toml
+
+# Local state and generated data
+data/*.db
+data/**/*.db-wal
+data/**/*.db-shm
+data/logs/
+data/validation/
+fsi_agents/*
+!fsi_agents/.gitkeep
+_private/
+
+# Tooling
+node_modules/
+.next/
+.vercel/
+.claude/
+.playwright-mcp/
+.firecrawl/
+.DS_Store
