@@ -3,7 +3,7 @@
 A modular, AI-native platform for fundamental stock analysis, daily tracking, and
 thematic trade scanning. Every capability is a **pure function** in `tools/`, exposed as an
 **MCP tool** (`mcp_server/fundamentals_server.py`) and consumed by both a **Streamlit
-dashboard** (`app/`) and **Claude Code / Hermes** CLI agents.
+dashboard** (`app/`) and **Claude Code** (or any MCP client).
 
 Stack: **Python 3.12 + uv**, pydantic v2, FastMCP, yfinance, Anthropic SDK, Streamlit + Plotly.
 
