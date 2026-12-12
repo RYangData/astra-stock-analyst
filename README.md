@@ -40,37 +40,135 @@ LLM-proposed peer group are empty.
 
 ```mermaid
 flowchart TD
-    subgraph Surfaces
-        WEB["ASTRA web UI<br/>FastAPI + Three.js<br/>api/, web/"]
-        ST["Streamlit dashboard<br/>app/"]
-        MCPC["Claude Code / MCP clients"]
+    USER(["You"])
+    subgraph ENTRY["Entry points"]
+        WEB["Web UI and JSON API<br/>api/server.py, web/"]
+        ST["Streamlit dashboard<br/>app/dashboard.py"]
         CLI["Agent CLI<br/>python -m agents.orchestrator"]
+        MCPC["MCP clients<br/>e.g. Claude Code"]
+        HARN["Daily refresh<br/>harness/daily_update.py"]
     end
-    ORCH["Orchestrator<br/>agents/orchestrator.py<br/>session snapshot"]
-    FSI["Financial-services agent chats<br/>tools/fsi_agent.py"]
-    LOOP["run_tool_loop<br/>agents/toolbox.py"]
-    CAPS["Capabilities<br/>agents/capabilities.py<br/>13 typed, documented functions"]
-    TB["Toolbox<br/>tool schemas from signatures"]
-    MCPS["MCP server<br/>mcp_server/fundamentals_server.py"]
-    TOOLS["Pure tools: tools/*.py<br/>scoring, valuation, technicals, news, sector, coverage"]
-    DATA["Market data<br/>FMP if FMP_API_KEY, else yfinance"]
-    LLM["tools/llm.py<br/>Anthropic API or Amazon Bedrock"]
-    DB[("SQLite<br/>store/")]
+    BUNDLE[("fsi_agents/ bundles<br/>fetched by make agents")]
+    ORCH["Orchestrator.ask<br/>agents/orchestrator.py"]
+    FSI["Financial-services agent chat<br/>tools/fsi_agent.py"]
+    MCPS["FastMCP server<br/>mcp_server/fundamentals_server.py"]
+    LOOP["run_tool_loop + Toolbox<br/>agents/toolbox.py"]
+    CAPS["CAPABILITIES: 13 functions<br/>agents/capabilities.py"]
+    subgraph TOOLS["tools/*.py"]
+        PURE["Deterministic<br/>scoring, technicals, valuation math"]
+        SOFT["LLM-backed<br/>peers, thesis, news, theme scan"]
+    end
+    LLM["tools/llm.py<br/>Anthropic API default, Bedrock optional"]
+    DATA[("Market data<br/>FMP if FMP_API_KEY;<br/>yfinance otherwise, or for<br/>exchange-suffixed tickers FMP lacks")]
+    DB[("SQLite, store/<br/>watchlist, history, caches, chats")]
 
+    USER --> ENTRY
     ST -->|chat page| ORCH
     CLI --> ORCH
-    WEB -->|Agents section| FSI
-    WEB --> TOOLS
-    ST --> TOOLS
+    WEB -->|"/api/agents/{slug}/chat"| FSI
+    BUNDLE --> FSI
+    MCPC --> MCPS
     ORCH --> LOOP
     FSI --> LOOP
-    LOOP --> TB --> CAPS --> TOOLS
-    LOOP --> LLM
-    MCPC --> MCPS --> CAPS
+    LOOP -->|tool calls| CAPS
+    MCPS --> CAPS
+    CAPS --> TOOLS
+    WEB -->|"page data"| TOOLS
+    HARN --> TOOLS
+    LOOP -->|model turns| LLM
+    SOFT --> LLM
     TOOLS --> DATA
-    TOOLS --> LLM
     TOOLS --> DB
+    FSI -->|transcripts| DB
+
+    classDef code fill:#e6f4f1,stroke:#0f766e,color:#15171c;
+    classDef agent fill:#fdf1e3,stroke:#b45309,color:#15171c;
+    classDef store fill:#eef1f5,stroke:#475569,color:#15171c;
+    classDef human fill:#e8eefc,stroke:#1d4ed8,color:#15171c;
+    class USER,MCPC human
+    class WEB,ST,CLI,HARN,LOOP,CAPS,MCPS,PURE code
+    class ORCH,FSI,SOFT,LLM agent
+    class DATA,DB,BUNDLE store
 ```
+
+Every number comes from the deterministic tools and market data; the model is
+reached only through `tools/llm.py`, either as the agent driving
+`run_tool_loop` or from the few LLM-backed tools (peer lists, thesis, news
+summaries, theme scans). The in-app agents and the MCP server share one
+`CAPABILITIES` list, so Claude Code sees exactly the tools the app's agent does.
+The web pages for coverage, scores and sectors call the tools directly, which is
+why they work with no model key.
+
+## Agent workflow
+
+```mermaid
+flowchart TD
+    Q(["Question"])
+    SURF{"Entry point"}
+    SESS{"session_id in _SESSIONS?"}
+    BUND{"fsi_agents/slug/bundle.json exists?"}
+    UNK(["Unknown agent"])
+    HIST["Append message to session history<br/>new session: system prompt from bundle"]
+    SNAP["opening_turn: session_snapshot<br/>today + watchlist scores from SQLite"]
+    CALL["llm.messages_create<br/>system prompt + 13 tool definitions"]
+    ERR{"LLMError?<br/>no key, auth, rate limit, network"}
+    UNAV(["Orchestrator: LLM unavailable<br/>FSI chat: LLM error, turn rolled back"])
+    STOP{"stop_reason"}
+    REF{"refusal?"}
+    CUT(["Answer + reply cut off note"])
+    ANS(["Answer, citing tool figures"])
+    RUN["Toolbox.call for each tool_use block"]
+    VALID{"Known tool and<br/>arguments bind?"}
+    EXEC["Run capability<br/>e.g. score_stock, quick_take"]
+    RAISE{"Raised?"}
+    ERRR["tool_result with is_error<br/>so the model can retry"]
+    OK["tool_result: JSON output"]
+    BACK["All results in one user turn"]
+    TURNS{"Rounds used < max_turns?<br/>6 orchestrator, 10 FSI chat"}
+    MAX(["Stopped after max tool rounds;<br/>ask me to continue"])
+
+    Q --> SURF
+    SURF -->|"chat page or CLI"| SNAP --> CALL
+    SURF -->|"POST /api/agents/{slug}/chat"| SESS
+    SESS -->|yes| HIST
+    SESS -->|no| BUND
+    BUND -->|no| UNK
+    BUND -->|yes| HIST
+    HIST --> CALL --> ERR
+    ERR -->|yes| UNAV
+    ERR -->|no| STOP
+    STOP -->|"end_turn or other"| REF
+    REF -->|yes, raises LLMError| UNAV
+    REF -->|no| ANS
+    STOP -->|max_tokens| CUT
+    STOP -->|tool_use| RUN --> VALID
+    VALID -->|no| ERRR
+    VALID -->|yes| EXEC --> RAISE
+    RAISE -->|yes| ERRR
+    RAISE -->|no| OK
+    ERRR --> BACK
+    OK --> BACK
+    BACK --> TURNS
+    TURNS -->|yes| CALL
+    TURNS -->|no| MAX
+
+    classDef code fill:#e6f4f1,stroke:#0f766e,color:#15171c;
+    classDef agent fill:#fdf1e3,stroke:#b45309,color:#15171c;
+    classDef store fill:#eef1f5,stroke:#475569,color:#15171c;
+    classDef human fill:#e8eefc,stroke:#1d4ed8,color:#15171c;
+    class Q human
+    class SNAP,HIST,RUN,EXEC,ERRR,OK,BACK code
+    class CALL agent
+    class UNAV,CUT,MAX,UNK code
+    class ANS agent
+```
+
+One request is a bounded loop: each round the model either answers or asks for
+tools, and a tool failure goes back to the model as an `is_error` result rather
+than ending the request. The loop stops at 6 rounds for the orchestrator (10 for
+a financial-services chat) and says so instead of guessing. Only the
+orchestrator gets the `<session_snapshot>`; a financial-services chat instead
+keeps its history server-side under a `session_id`.
 
 ## Design decisions
 
@@ -88,12 +186,14 @@ flowchart TD
    rate a stock directly would be shorter to build but not reproducible or
    testable. LLM output (thesis, narratives, soft fields such as guidance) is shown
    as narrative and never replaces a figure; soft fields carry their sources.
-3. **The agent starts with context, not a blank slate.** The first user turn
-   carries a `<session_snapshot>` (today's date, the watchlist's latest stored
+3. **The orchestrator starts with context, not a blank slate.** Its first user
+   turn carries a `<session_snapshot>` (today's date, the watchlist's latest stored
    scores; `agents/priming.py`), so "how is my watchlist doing" needs no tool call.
    Putting that state in the system prompt instead would change the prompt on every
    request and defeat prompt caching; this way the system prompt and tool list are
-   byte-identical across requests.
+   byte-identical across requests. Only the orchestrator gets the snapshot: the
+   financial-services chats keep their conversation history on the server under a
+   `session_id` instead.
 
 ## Scoring formula
 
