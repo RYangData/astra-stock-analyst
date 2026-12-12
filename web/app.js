@@ -89,6 +89,14 @@ async function boot() {
   loadWatchlist();
   loadSector(['AI']);
   loadAgents();
+
+  // Deep link: /?ticker=NVDA opens that name's coverage drawer.
+  const deep = new URLSearchParams(location.search).get('ticker');
+  // Opened after the loader has faded out.
+  if (deep && /^[A-Za-z0-9.\-]{1,12}$/.test(deep)) setTimeout(() => {
+    $('#loader').style.display = 'none';
+    openCoverage(deep.toUpperCase());
+  }, 1800);
 }
 
 // ── Financial-services agents (optional; fetched by scripts/fetch_fsi_agents.sh) ──

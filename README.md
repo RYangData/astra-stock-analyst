@@ -9,7 +9,14 @@ Three.js front end, and to a Streamlit dashboard. Numbers always come from marke
 data and fixed formulas; the model only names peers, writes the prose, and
 decides which tools to call.
 
-> Screenshots are still to come (`docs/` is reserved for them).
+![The ASTRA web UI: about 990 AI-sector stocks as a 3D constellation, coloured by rating](docs/constellation.jpg)
+
+| Coverage drawer (`/?ticker=NVDA`) | Streamlit dashboard |
+|---|---|
+| ![Coverage drawer for NVDA](docs/coverage-drawer.jpg) | ![Streamlit watchlist page](docs/streamlit-watchlist.jpg) |
+
+Captured from a local run seeded with `make seed` (yfinance, no API keys), so the
+LLM-written thesis and the LLM-proposed peer group are empty in the coverage view.
 
 ## What it does
 
